@@ -10,6 +10,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - `phpvm available` – list versions available for download.
 - `phpvm config` – wizard for the most important php.ini settings and an extension checklist.
 - `php-cli.ini` generated from `php.ini` with `memory_limit = -1` (`phpvm sync-cli`).
-- `phpvm uninstall`, `phpvm doctor`, `phpvm setup`, `phpvm self-update`, `phpvm self-uninstall`.
+- `phpvm setup` asks for the versions folder and offers existing MAMP / Laragon / WampServer PHP folders; `phpvm root` changes it later.
+- `phpvm uninstall`, `phpvm doctor`, `phpvm self-update`, `phpvm self-uninstall`.
 - `settings.json` for custom defaults; non-interactive mode (`--yes`, `PHPVM_NONINTERACTIVE=1`).
 - One-line installer, Scoop manifest, CI on Windows PowerShell 5.1 and PowerShell 7.

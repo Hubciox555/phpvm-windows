@@ -169,3 +169,32 @@ Describe 'Installed versions' {
         Resolve-Version '5.6'          | Should -BeNullOrEmpty
     }
 }
+
+Describe 'Versions folder of other stacks (MAMP, Laragon, WampServer)' {
+    BeforeAll {
+        $mamp = Join-Path $TestDrive 'MAMP/bin/php'
+        foreach ($v in 'php8.3.1', 'php7.4.16') {
+            New-Item -ItemType Directory -Path (Join-Path $mamp $v) -Force | Out-Null
+            New-Item -ItemType File -Path (Join-Path $mamp "$v/php.exe") -Force | Out-Null
+        }
+        New-Item -ItemType Directory -Path (Join-Path $mamp 'sessions') -Force | Out-Null   # not a PHP version
+        $KnownPhpFolders = @(
+            @{ Path = $mamp; Name = 'MAMP / MAMP PRO' }
+            @{ Path = (Join-Path $TestDrive 'nope'); Name = 'Laragon' }
+        )
+    }
+
+    It 'reads MAMP-style folder names (php8.3.1)' {
+        $v = @(Get-Versions $mamp)
+        $v.Count      | Should -Be 2
+        $v[0].Version | Should -Be '8.3.1'
+    }
+
+    It 'offers the current folder first and only existing app folders' {
+        $c = @(Get-PhpRootCandidates)
+        $c[0].Path | Should -Be $PhpRoot
+        $c[0].App  | Should -BeFalse
+        ($c | Where-Object { $_.Name -eq 'MAMP / MAMP PRO' }).Count | Should -Be 2
+        ($c | Where-Object { $_.Name -eq 'Laragon' })             | Should -BeNullOrEmpty
+    }
+}

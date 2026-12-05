@@ -51,6 +51,15 @@ $PhpRoot = if ($env:PHPVM_ROOT) { $env:PHPVM_ROOT }
 $PhpRoot = $PhpRoot.TrimEnd('\', '/')
 $Current = Join-Path $PhpRoot 'current'
 
+# Folders of other PHP stacks that keep one sub-folder per version (offered by "phpvm setup")
+$KnownPhpFolders = @(
+    @{ Path = 'C:\MAMP\bin\php';    Name = 'MAMP / MAMP PRO' }
+    @{ Path = 'C:\laragon\bin\php'; Name = 'Laragon' }
+    @{ Path = 'D:\laragon\bin\php'; Name = 'Laragon' }
+    @{ Path = 'C:\wamp64\bin\php';  Name = 'WampServer' }
+    @{ Path = 'C:\wamp\bin\php';    Name = 'WampServer' }
+)
+
 $ReleaseDirs = @(
     'https://downloads.php.net/~windows/releases/',
     'https://downloads.php.net/~windows/releases/archives/'
@@ -134,9 +143,9 @@ function Get-PhpVersionFromExe([string]$exe) {
     return $null
 }
 
-function Get-Versions {
-    if (-not (Test-Path -LiteralPath $PhpRoot)) { return @() }
-    $list = foreach ($d in Get-ChildItem -LiteralPath $PhpRoot -Directory -Force) {
+function Get-Versions([string]$root = $PhpRoot) {
+    if (-not $root -or -not (Test-Path -LiteralPath $root)) { return @() }
+    $list = foreach ($d in Get-ChildItem -LiteralPath $root -Directory -Force) {
         if ($d.Name -ieq 'current') { continue }
         if ($d.Attributes -band [IO.FileAttributes]::ReparsePoint) { continue }
         $exe = Join-Path $d.FullName 'php.exe'
@@ -606,7 +615,9 @@ function Show-Help {
                           (php-cli.ini = copy of php.ini with memory_limit = -1;
                            PHP CLI reads it INSTEAD of php.ini)
 
-  phpvm setup             one-time setup (PATH) + conflict check
+  phpvm setup             one-time setup: versions folder, PATH, conflict check
+  phpvm root              show / change the versions folder (e.g. MAMP's C:\MAMP\bin\php)
+  phpvm root <path>       use <path> as the versions folder
   phpvm doctor            check PATH for conflicting php.exe / php.bat
   phpvm version           phpvm version
   phpvm self-update       update phpvm from GitHub releases
@@ -937,25 +948,16 @@ function Test-Conflicts {
 }
 
 function Install-Phpvm {
+    $oldCurrent = $Current
+    if (-not $AssumeDefaults) { Select-PhpRoot | Out-Null }
     if (-not (Test-Path -LiteralPath $PhpRoot)) { New-Item -ItemType Directory -Path $PhpRoot -Force | Out-Null }
-
-    # Prepend 'current' + phpvm folder to USER PATH (keeps REG_EXPAND_SZ and %VARS% intact).
-    $want = @($Current.TrimEnd('\'))
-    if ($ScriptDir -notmatch '\\scoop\\apps\\') { $want += $ScriptDir }      # Scoop provides its own shim
-    $want = $want | Select-Object -Unique
-    $key  = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment', $true)
-    $raw  = "$($key.GetValue('Path', '', [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames))"
-
-    $rest = New-Object System.Collections.Generic.List[string]
-    foreach ($p in ($raw -split ';')) {
-        if (-not $p.Trim()) { continue }
-        $norm = $p.Trim().TrimEnd('\')
-        if ($want | Where-Object { $_ -ieq $norm }) { continue }
-        $rest.Add($p)
+    if ($oldCurrent -ine $Current) {
+        Remove-UserPathEntries @($oldCurrent)
+        $item = Get-Item -LiteralPath $oldCurrent -Force -ErrorAction SilentlyContinue
+        if ($item -and $item.LinkType) { $item.Delete() }       # old "current" link in the previous folder
     }
-    $newPath = (@($want) + $rest) -join ';'
-    $key.SetValue('Path', $newPath, [Microsoft.Win32.RegistryValueKind]::ExpandString)
-    $key.Close()
+
+    $want = Install-PhpvmPath
 
     # Also broadcasts WM_SETTINGCHANGE so new terminals/Explorer pick up the new PATH.
     [Environment]::SetEnvironmentVariable('PHPVM_ROOT', $PhpRoot, 'User')
@@ -973,6 +975,137 @@ function Install-Phpvm {
     Write-Host ''
     Write-Host "PHP versions folder: $PhpRoot" -ForegroundColor DarkGray
     Write-Host 'Open a NEW terminal, then: phpvm available  /  phpvm install 8.4' -ForegroundColor Cyan
+}
+
+function Install-PhpvmPath {
+    # Prepend 'current' + phpvm folder to USER PATH (keeps REG_EXPAND_SZ and %VARS% intact).
+    $want = @($Current.TrimEnd('\'))
+    if ($ScriptDir -notmatch '\\scoop\\apps\\') { $want += $ScriptDir }      # Scoop provides its own shim
+    $want = $want | Select-Object -Unique
+    $key  = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment', $true)
+    $raw  = "$($key.GetValue('Path', '', [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames))"
+
+    $rest = New-Object System.Collections.Generic.List[string]
+    foreach ($p in ($raw -split ';')) {
+        if (-not $p.Trim()) { continue }
+        $norm = $p.Trim().TrimEnd('\')
+        if ($want | Where-Object { $_ -ieq $norm }) { continue }
+        $rest.Add($p)
+    }
+    $newPath = (@($want) + $rest) -join ';'
+    $key.SetValue('Path', $newPath, [Microsoft.Win32.RegistryValueKind]::ExpandString)
+    $key.Close()
+    return $want
+}
+
+# ---------------------------------------------------------------- versions folder (root)
+
+function Get-PhpRootCandidates {
+    # current root first, then folders of other PHP stacks that exist on this PC
+    $list = New-Object System.Collections.Generic.List[object]
+    $seen = @{}
+    $add = {
+        param($path, $name)
+        $key = $path.TrimEnd('\', '/').ToLower()
+        if ($seen.ContainsKey($key)) { return }
+        $seen[$key] = $true
+        $list.Add([pscustomobject]@{ Path = $path.TrimEnd('\', '/'); Name = $name; Count = @(Get-Versions $path).Count; App = $app })
+    }
+    $label = if ($env:PHPVM_ROOT -or ($UserSettings -and $UserSettings.root)) { 'current setting' } else { 'phpvm default' }
+    $app = $false; & $add $PhpRoot $label
+    $app = $true
+    foreach ($k in $KnownPhpFolders) {
+        if (Test-Path -LiteralPath $k.Path) { & $add $k.Path $k.Name }
+    }
+    return $list.ToArray()
+}
+
+function Test-FolderWritable([string]$path) {
+    try {
+        if (-not (Test-Path -LiteralPath $path)) { New-Item -ItemType Directory -Path $path -Force | Out-Null }
+        $probe = Join-Path $path ('.phpvm-write-test-' + [guid]::NewGuid().ToString('N'))
+        Set-Content -LiteralPath $probe -Value 'x'
+        Remove-Item -LiteralPath $probe -Force
+        return $true
+    } catch { return $false }
+}
+
+function Set-PhpRootVariables([string]$path) {
+    $script:PhpRoot = $path.TrimEnd('\', '/')
+    $script:Current = Join-Path $script:PhpRoot 'current'
+}
+
+function Select-PhpRoot {
+    # interactive choice of the folder for PHP versions; returns the chosen path
+    Write-Host ''
+    Write-Host 'Where are (or will be) your PHP versions stored?' -ForegroundColor Cyan
+    Write-Host '  phpvm keeps one sub-folder per version there (e.g. php-8.4.28-nts) plus a "current" link.' -ForegroundColor DarkGray
+    Write-Host '  You can point it at the PHP folder of MAMP, Laragon or WampServer to use the versions you already have.' -ForegroundColor DarkGray
+    Write-Host ''
+
+    $cands = @(Get-PhpRootCandidates)
+    $opts  = @()
+    foreach ($c in $cands) {
+        $found = if ($c.Count -gt 0) { "$($c.Count) PHP version(s) found" } else { 'empty / new folder' }
+        $lines = @($found)
+        if ($c.App) {
+            $lines += "$($c.Name): websites keep using that app's own PHP settings;"
+            $lines += 'phpvm switches PHP for the command line and IDEs.'
+        }
+        $opts += @{ Label = "$($c.Path)   ($($c.Name))"; Lines = $lines }
+    }
+    $opts += @{ Label = 'Other folder...'; Lines = @('type a path (it is created if it does not exist)') }
+
+    $i = Read-Choice $opts 0
+    if ($i -lt $cands.Count) {
+        $path = $cands[$i].Path
+    } else {
+        $path = ''
+        while (-not $path) {
+            $a = (Read-Host '  Folder for PHP versions').Trim().Trim('"')
+            if ($a) { $path = [Environment]::ExpandEnvironmentVariables($a) }
+        }
+    }
+
+    if (-not (Test-FolderWritable $path)) {
+        Write-Host "  ! Cannot write to $path - keeping $PhpRoot" -ForegroundColor Yellow
+        return $PhpRoot
+    }
+    Set-PhpRootVariables $path
+    Write-Host "  PHP versions folder: $PhpRoot" -ForegroundColor Green
+    return $PhpRoot
+}
+
+function Invoke-PhpRoot([string]$path) {
+    # phpvm root            -> show (and optionally change)
+    # phpvm root <path>     -> change directly
+    $old = $Current
+    if (-not $path) {
+        Write-Host "PHP versions folder: $PhpRoot  ($(@(Get-Versions).Count) version(s))"
+        if (-not (Read-YesNo 'Change it?' $false)) { return }
+        Select-PhpRoot | Out-Null
+    } else {
+        $path = [Environment]::ExpandEnvironmentVariables($path.Trim().Trim('"'))
+        if (-not (Test-FolderWritable $path)) { throw "Cannot write to $path" }
+        Set-PhpRootVariables $path
+    }
+    if ($old -ieq $Current) { Write-Host 'Unchanged.'; return }
+
+    # move the PATH entry and the "current" link to the new folder
+    $oldTarget = $null
+    $item = Get-Item -LiteralPath $old -Force -ErrorAction SilentlyContinue
+    if ($item -and $item.LinkType) { $oldTarget = Split-Path -Leaf (@($item.Target)[0]); $item.Delete() }
+    Remove-UserPathEntries @($old)
+    Install-PhpvmPath
+    [Environment]::SetEnvironmentVariable('PHPVM_ROOT', $PhpRoot, 'User')
+    Write-Host "PHP versions folder changed to $PhpRoot" -ForegroundColor Green
+
+    $versions = @(Get-Versions)
+    $same = if ($oldTarget) { $versions | Where-Object { $_.Name -ieq $oldTarget } | Select-Object -First 1 } else { $null }
+    if ($same) { Use-Version $same.Name }
+    elseif ($versions) { Write-Host "Found $($versions.Count) version(s) - choose one: phpvm <version>   (phpvm list)" -ForegroundColor Cyan }
+    else { Write-Host 'No PHP versions there yet - phpvm install 8.4' -ForegroundColor Cyan }
+    Write-Host 'Open a NEW terminal for the PATH change.' -ForegroundColor DarkGray
 }
 
 # ---------------------------------------------------------------- maintenance
@@ -1082,6 +1215,7 @@ try {
         '^(available|ls-remote)$'    { Show-Available $Arg; break }
         '^install$'                  { Install-PhpVersion $Arg $Rest; break }
         '^setup$'                    { Install-Phpvm; break }
+        '^root$'                     { Invoke-PhpRoot $Arg; break }
         '^doctor$'                   { if (-not (Test-Conflicts)) { exit 2 }; break }
         '^sync-cli$'                 { Sync-CliIni $Arg; break }
         '^config$'                   { Invoke-PhpConfig $Arg; break }

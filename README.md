@@ -35,7 +35,29 @@ phpvm available        # what can be installed
 phpvm install 8.4      # install the newest 8.4.x
 ```
 
-What the installer does: copies phpvm to `%LOCALAPPDATA%\phpvm`, unblocks the files, adds two entries to your **user** PATH (`phpvm` itself and `…\versions\current`). Nothing else.
+What the installer does: copies phpvm to `%LOCALAPPDATA%\phpvm`, unblocks the files, **asks where your PHP versions live** and adds two entries to your **user** PATH (`phpvm` itself and `<versions folder>\current`). Nothing else.
+
+### Already using MAMP, Laragon or WampServer?
+
+During setup phpvm looks for their PHP folders and offers them next to its own default:
+
+```text
+Where are (or will be) your PHP versions stored?
+
+  >  C:\Users\you\AppData\Local\phpvm\versions   (phpvm default)
+      empty / new folder
+
+     C:\MAMP\bin\php   (MAMP / MAMP PRO)
+      14 PHP version(s) found
+      MAMP / MAMP PRO: websites keep using that app's own PHP settings;
+      phpvm switches PHP for the command line and IDEs.
+
+     Other folder...
+```
+
+Pick the app folder and `phpvm 8.3` immediately switches your terminal to the PHP 8.3 that MAMP already has – nothing is downloaded twice. Folder names like `php8.3.1` (MAMP, WampServer) and `php-8.3.1-Win32-vs16-x64` (Laragon) are recognised. New versions from `phpvm install` go into the same folder.
+
+Change it any time with `phpvm root` (or `phpvm root D:\php`).
 
 <details>
 <summary>Custom folders</summary>
@@ -80,7 +102,8 @@ scoop install phpvm/phpvm
 | `phpvm uninstall <version>` | Delete an installed version |
 | `phpvm config [version]` | Wizard: settings + extension checklist (active version by default) |
 | `phpvm sync-cli [version\|all]` | Re-create `php-cli.ini` from `php.ini` |
-| `phpvm setup` | PATH setup + conflict check (run by the installer) |
+| `phpvm setup` | Choose the versions folder, PATH setup, conflict check (run by the installer) |
+| `phpvm root [path]` | Show / change the versions folder (e.g. `C:\MAMP\bin\php`) |
 | `phpvm doctor` | Finds other `php.exe` / `php.bat` that shadow phpvm in PATH, `PHPRC` overrides |
 | `phpvm version` · `phpvm self-update` · `phpvm self-uninstall` | phpvm itself |
 
@@ -149,7 +172,7 @@ Copy `settings.example.json` to `settings.json` next to `phpvm.cmd` to change th
 }
 ```
 
-- `root` – folder for PHP versions (`PHPVM_ROOT` environment variable wins).
+- `root` – folder for PHP versions. The `PHPVM_ROOT` environment variable wins – it is what `phpvm setup` / `phpvm root` set.
 - `ini` – added on top of the defaults; `null` removes a default.
 - `extensions` – replaces the default extension list.
 
