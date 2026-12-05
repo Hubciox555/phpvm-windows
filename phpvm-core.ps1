@@ -28,7 +28,7 @@ if ($Arg -eq '--yes' -or $Arg -eq '-y') { $Arg = '' }
 
 $ErrorActionPreference = 'Stop'
 
-$PhpvmVersion = '1.0.0'
+$PhpvmVersion = '1.1.0'
 $RepoSlug     = 'Hubciox555/phpvm-windows'
 
 $ScriptDir    = $PSScriptRoot.TrimEnd('\')
