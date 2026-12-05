@@ -1,0 +1,21 @@
+{
+    "_readme": "Copy this file to settings.json (next to phpvm.cmd) and edit. All keys are optional - delete the ones you do not need.",
+
+    "_root": "Folder for PHP versions. Default: %LOCALAPPDATA%\\phpvm\\versions. The PHPVM_ROOT environment variable wins over this.",
+    "root": "C:\\dev\\php",
+
+    "_ini": "Written to php.ini of every version installed with 'phpvm install' (on top of the built-in defaults). null removes a built-in default.",
+    "ini": {
+        "date.timezone": "Europe/Warsaw",
+        "memory_limit": "512M",
+        "SMTP": "localhost",
+        "smtp_port": "1025",
+        "sendmail_from": "dev@localhost.test"
+    },
+
+    "_extensions": "Replaces the default list of extensions enabled by 'phpvm install' (an extension is skipped when its .dll is not in the build).",
+    "extensions": [
+        "curl", "fileinfo", "gd", "intl", "mbstring", "exif", "mysqli", "openssl",
+        "pdo_mysql", "pdo_sqlite", "sqlite3", "soap", "sodium", "zip"
+    ]
+}

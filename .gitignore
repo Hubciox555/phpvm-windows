@@ -1,0 +1,9 @@
+# personal settings (copy settings.example.json -> settings.json)
+settings.json
+# release build output
+dist/
+# local PHP versions when PHPVM_ROOT points inside the repo
+versions/
+*.bak
+.idea/
+.vscode/
