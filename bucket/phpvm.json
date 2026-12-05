@@ -1,10 +1,10 @@
 {
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "PHP version manager for Windows (nvm-style): install, switch and configure PHP versions",
   "homepage": "https://github.com/Hubciox555/phpvm-windows",
   "license": "MIT",
-  "url": "https://github.com/Hubciox555/phpvm-windows/releases/download/v1.0.0/phpvm.zip",
-  "hash": "514571e4ae70534bdcfea51f889c6fe8031f0d7480b05b68af99005a49a82320",
+  "url": "https://github.com/Hubciox555/phpvm-windows/releases/download/v1.1.0/phpvm.zip",
+  "hash": "8918b4df465b943a55ebd88af63d27401f05ee001642611a8bd72c71cc18b530",
   "bin": "phpvm.cmd",
   "persist": "settings.json",
   "post_install": [
