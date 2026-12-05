@@ -1,0 +1,75 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    name: Lint + tests (${{ matrix.shell }})
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shell: [powershell, pwsh]   # Windows PowerShell 5.1 and PowerShell 7
+    defaults:
+      run:
+        shell: ${{ matrix.shell }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install Pester and PSScriptAnalyzer
+        run: |
+          Set-PSRepository PSGallery -InstallationPolicy Trusted
+          Install-Module Pester -MinimumVersion 5.5.0 -Force -SkipPublisherCheck -Scope CurrentUser
+          Install-Module PSScriptAnalyzer -Force -Scope CurrentUser
+
+      - name: PSScriptAnalyzer (errors only)
+        run: |
+          $r = Invoke-ScriptAnalyzer -Path . -Recurse -Severity Error
+          $r | Format-Table -AutoSize
+          if ($r) { exit 1 }
+
+      - name: Pester
+        run: |
+          Import-Module Pester -MinimumVersion 5.5.0
+          $c = New-PesterConfiguration
+          $c.Run.Path = 'tests'
+          $c.Run.Exit = $true
+          $c.Output.Verbosity = 'Detailed'
+          Invoke-Pester -Configuration $c
+
+  smoke:
+    name: Real install (downloads.php.net)
+    runs-on: windows-latest
+    env:
+      PHPVM_NONINTERACTIVE: '1'
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Use a temporary PHP folder
+        shell: pwsh
+        run: '"PHPVM_ROOT=$env:RUNNER_TEMP\php" >> $env:GITHUB_ENV'
+
+      - name: phpvm available
+        shell: cmd
+        run: phpvm.cmd available
+
+      - name: phpvm install 8.4 (NTS)
+        shell: cmd
+        run: phpvm.cmd install 8.4 nts
+
+      - name: Check the installed PHP
+        shell: pwsh
+        run: |
+          $php = Join-Path $env:PHPVM_ROOT 'current\php.exe'
+          & $php -v
+          $mods = & $php -m
+          foreach ($m in 'curl', 'mbstring', 'openssl', 'pdo_sqlite', 'Zend OPcache') {
+            if ($mods -notcontains $m) { throw "extension missing: $m" }
+          }
+          $limit = & $php -r "echo ini_get('memory_limit');"
+          if ($limit -ne '-1') { throw "php-cli.ini not used (memory_limit = $limit)" }
+          .\phpvm.cmd list

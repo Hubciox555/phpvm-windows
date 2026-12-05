@@ -1,0 +1,61 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Check that the tag matches $PhpvmVersion
+        run: |
+          $tag = '${{ github.ref_name }}'.TrimStart('v')
+          $line = Select-String -Path phpvm-core.ps1 -Pattern "^\`$PhpvmVersion\s*=\s*'([^']+)'" | Select-Object -First 1
+          $ver = $line.Matches[0].Groups[1].Value
+          if ($ver -ne $tag) { throw "Tag v$tag does not match `$PhpvmVersion = '$ver' in phpvm-core.ps1" }
+          "VERSION=$tag" >> $env:GITHUB_ENV
+
+      - name: Build phpvm.zip
+        run: |
+          New-Item -ItemType Directory dist | Out-Null
+          Compress-Archive -Path phpvm.cmd, phpvm-core.ps1, settings.example.json, README.md, LICENSE, CHANGELOG.md `
+                           -DestinationPath dist/phpvm.zip
+          $hash = (Get-FileHash dist/phpvm.zip -Algorithm SHA256).Hash.ToLower()
+          Set-Content dist/phpvm.zip.sha256 "$hash  phpvm.zip"
+          "HASH=$hash" >> $env:GITHUB_ENV
+
+      - name: Create GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/phpvm.zip
+            dist/phpvm.zip.sha256
+          generate_release_notes: true
+
+      - name: Update Scoop manifest on main
+        run: |
+          git config user.name  'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git checkout -B main origin/main
+          $m = Get-Content bucket/phpvm.json -Raw | ConvertFrom-Json
+          $m.version = $env:VERSION
+          $m.url     = "https://github.com/${{ github.repository }}/releases/download/v$($env:VERSION)/phpvm.zip"
+          $m.hash    = $env:HASH
+          $m | ConvertTo-Json -Depth 10 | Set-Content bucket/phpvm.json -Encoding utf8
+          git add bucket/phpvm.json
+          git diff --cached --quiet
+          if ($LASTEXITCODE -ne 0) {
+            git commit -m "scoop: phpvm $($env:VERSION)"
+            git push origin main
+          }

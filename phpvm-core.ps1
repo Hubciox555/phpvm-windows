@@ -350,12 +350,21 @@ function Get-ActiveExtensions([string]$text) {
 }
 
 function Disable-IniExtension([ref]$text, [string]$name) {
-    $rx = [regex]'(?m)^([ \t]*(?:zend_)?extension[ \t]*=[ \t]*([^;\r\n]+))'
-    $eval = [System.Text.RegularExpressions.MatchEvaluator]{
-        param($m)
-        if ((Get-ExtName $m.Groups[2].Value) -eq $name) { ';' + $m.Groups[1].Value } else { $m.Value }
-    }.GetNewClosure()
-    $text.Value = $rx.Replace($text.Value, $eval)
+    # comment out every active (zend_)extension line that loads $name
+    # (plain loop instead of a MatchEvaluator closure: closures lose access to the
+    #  script's functions when phpvm is dot-sourced from another scope, e.g. Pester)
+    $src  = $text.Value
+    $rx   = [regex]'(?m)^[ \t]*(?:zend_)?extension[ \t]*=[ \t]*([^;\r\n]+)'
+    $sb   = New-Object System.Text.StringBuilder
+    $last = 0
+    foreach ($m in $rx.Matches($src)) {
+        if ((Get-ExtName $m.Groups[1].Value) -ne $name) { continue }
+        [void]$sb.Append($src, $last, $m.Index - $last)
+        [void]$sb.Append(';')
+        $last = $m.Index
+    }
+    [void]$sb.Append($src, $last, $src.Length - $last)
+    $text.Value = $sb.ToString()
 }
 
 function Get-IniValue([string]$text, [string]$key) {
