@@ -1,24 +1,24 @@
 {
-    "version": "1.0.0",
-    "description": "PHP version manager for Windows (nvm-style): install, switch and configure PHP versions",
-    "homepage": "https://github.com/Hubciox555/phpvm-windows",
-    "license": "MIT",
-    "url": "https://github.com/Hubciox555/phpvm-windows/releases/download/v1.0.0/phpvm.zip",
-    "hash": "",
-    "bin": "phpvm.cmd",
-    "persist": "settings.json",
-    "post_install": [
-        "powershell.exe -NoProfile -ExecutionPolicy Bypass -File \"$dir\\phpvm-core.ps1\" setup"
-    ],
-    "notes": [
-        "Open a new terminal, then: phpvm available / phpvm install 8.4",
-        "PHP versions are stored in %LOCALAPPDATA%\\phpvm\\versions (change with PHPVM_ROOT)."
-    ],
-    "checkver": "github",
-    "autoupdate": {
-        "url": "https://github.com/Hubciox555/phpvm-windows/releases/download/v$version/phpvm.zip",
-        "hash": {
-            "url": "$url.sha256"
-        }
+  "version": "1.0.0",
+  "description": "PHP version manager for Windows (nvm-style): install, switch and configure PHP versions",
+  "homepage": "https://github.com/Hubciox555/phpvm-windows",
+  "license": "MIT",
+  "url": "https://github.com/Hubciox555/phpvm-windows/releases/download/v1.0.0/phpvm.zip",
+  "hash": "514571e4ae70534bdcfea51f889c6fe8031f0d7480b05b68af99005a49a82320",
+  "bin": "phpvm.cmd",
+  "persist": "settings.json",
+  "post_install": [
+    "powershell.exe -NoProfile -ExecutionPolicy Bypass -File \"$dir\\phpvm-core.ps1\" setup"
+  ],
+  "notes": [
+    "Open a new terminal, then: phpvm available / phpvm install 8.4",
+    "PHP versions are stored in %LOCALAPPDATA%\\phpvm\\versions (change with PHPVM_ROOT)."
+  ],
+  "checkver": "github",
+  "autoupdate": {
+    "url": "https://github.com/Hubciox555/phpvm-windows/releases/download/v$version/phpvm.zip",
+    "hash": {
+      "url": "$url.sha256"
     }
+  }
 }
